@@ -7,7 +7,7 @@
     "url": "https://github.com/geekflare/geekflare-api-mcp",
     "source": "github"
   },
-  "version": "0.5.2",
+  "version": "0.6.1",
   "websiteUrl": "https://geekflare.com/mcp/",
   "icons": [
     {
@@ -22,7 +22,7 @@
     {
       "registryType": "npm",
       "identifier": "@geekflare/mcp",
-      "version": "0.5.2",
+      "version": "0.6.1",
       "transport": {
         "type": "stdio"
       },
@@ -37,7 +37,7 @@
     },
     {
       "registryType": "oci",
-      "identifier": "geekflarehq/geekflare-api-mcp:0.5.0",
+      "identifier": "geekflarehq/geekflare-api-mcp:0.6.1",
       "transport": {
         "type": "stdio"
       },
