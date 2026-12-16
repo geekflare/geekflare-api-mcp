@@ -41,6 +41,7 @@ After the server connects, call `siteStatus` with `{"url": "https://example.com"
 
 - `search`: web search, including full Google results pages by country or city
 - `webScrape`: page content as Markdown, HTML, JSON or LLM-ready text
+- `webScrapeAsync`, `webScrapeAsyncStatus`, `webScrapeAsyncCancel`: scrape up to 10,000 URLs as a background job
 - `metaScrape`: page metadata (title, description, Open Graph and more)
 - `brand`: a domain's logos, colours and brand details
 - `screenshot`, `url2Pdf`: capture a page as an image or PDF
