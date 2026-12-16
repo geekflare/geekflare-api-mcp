@@ -835,7 +835,7 @@ function createMcpServer(apiKey: string, baseUrl: string = DEFAULT_BASE_URL): Se
   });
 
   const server = new Server(
-    { name: '@geekflare/mcp', version: '0.6.0' },
+    { name: '@geekflare/mcp', version: '0.6.1' },
     { capabilities: { tools: {} } }
   );
 
@@ -865,7 +865,7 @@ function createMcpServer(apiKey: string, baseUrl: string = DEFAULT_BASE_URL): Se
         data = await getAsyncScrapeStatus(httpClient, args ?? {});
       } else if (name === 'webScrapeAsyncCancel') {
         data = (await httpClient.post(`${asyncJobPath(args?.id)}/cancel`)).data;
-      } else if (name === 'webScrapeAsync') {
+      } else if (name === 'webScrape' || name === 'webScrapeAsync') {
         data = (await httpClient.post(route, withMarkdownDefault(args ?? {}))).data;
       } else {
         data = (await httpClient.post(route, args ?? {})).data;
@@ -1140,7 +1140,7 @@ async function handleHttpRequest(
       JSON.stringify({
         status: 'ok',
         service: '@geekflare/mcp',
-        version: '0.6.0',
+        version: '0.6.1',
         uptime: process.uptime(),
         sessions: sessions.size,
       })
