@@ -4,7 +4,7 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
-import axios from 'axios';
+import axios, { type AxiosInstance } from 'axios';
 import http from 'http';
 import { randomUUID } from 'crypto';
 import {
@@ -58,6 +58,9 @@ function setupGracefulShutdown(server: http.Server) {
 
 const TITLES: Record<string, string> = {
   webScrape: 'Web Scrape',
+  webScrapeAsync: 'Start Bulk Scrape',
+  webScrapeAsyncStatus: 'Bulk Scrape Results',
+  webScrapeAsyncCancel: 'Cancel Bulk Scrape',
   metaScrape: 'Meta Scrape',
   screenshot: 'Screenshot',
   search: 'Web Search',
@@ -95,9 +98,9 @@ const TOOLS = [
         },
         proxyMode: {
           oneOf: [{ type: 'boolean' }, { type: 'string', enum: ['auto'] }],
-          default: false,
+          default: 'auto',
           description:
-            'false (default): fetch directly. auto: fetch directly, then retry through a regional network if the first attempt fails. true: always use a regional network.',
+            'auto (default): fetch directly, then retry through a premium proxy if the site blocks the request. true: always use a proxy. false: never use one. Adds 4 credits when a proxy is used',
         },
         proxyCountry: {
           type: 'string',
@@ -146,7 +149,7 @@ const TOOLS = [
         aiPrompt: {
           type: 'object',
           description:
-            "AI-powered extraction/analysis of the scraped page, always run against the Markdown regardless of format. Shape depends on 'type': prompt (query), schema (schema), listing (itemSchema, maxItems), summary (style, focus, maxLength), sentiment (aspects), keywords (maxKeywords, includeEntities). Adds +7 credits",
+            "AI-powered extraction/analysis of the scraped page, always run against the Markdown regardless of format. Shape depends on 'type': prompt (query), schema (schema), listing (itemSchema, maxItems), summary (style, focus, maxLength), sentiment (aspects), keywords (maxKeywords, includeEntities). Costs 8 credits in total, including the scrape",
         },
       },
       required: ['url'],
@@ -665,8 +668,145 @@ const TOOLS = [
   },
 ];
 
+// ─── Async scrape tools ───────────────────────────────────────────────────────
+
+interface ToolDef {
+  name: string;
+  description: string;
+  inputSchema: { type: string; properties: Record<string, unknown>; required: string[] };
+  /** Overrides the read-only annotations that fit every other tool. */
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean };
+}
+
+// The job takes the same options as webScrape. Results are always fetched by
+// link, so fileOutput does not apply.
+const {
+  url: _url,
+  fileOutput: _fileOutput,
+  ...SCRAPE_OPTIONS
+} = TOOLS.find((tool) => tool.name === 'webScrape')!.inputSchema.properties as Record<
+  string,
+  unknown
+>;
+
+const MAX_INLINE_RESULTS = 20;
+const JOB_ID = {
+  type: 'string',
+  description: 'The job id returned by webScrapeAsync',
+};
+
+const ASYNC_SCRAPE_TOOLS: ToolDef[] = [
+  {
+    name: 'webScrapeAsync',
+    description:
+      'Scrape a list of up to 10,000 URLs as one background job. Returns a job id right away, then use webScrapeAsyncStatus to follow the job and read the pages. The scrape options apply to every URL. Each page costs the same as webScrape (0.25 credits without a browser, 1 with JavaScript rendering, +4 with a proxy, 8 with aiPrompt); failed and duplicate URLs are free. Use webScrape for a single page and crawl when you do not have the list of URLs',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        urls: {
+          type: 'array',
+          items: { type: 'string' },
+          minItems: 1,
+          maxItems: 10000,
+          description: 'URLs to scrape. Duplicates are removed, and invalid URLs are skipped and listed',
+        },
+        ...SCRAPE_OPTIONS,
+      },
+      required: ['urls'],
+    },
+    annotations: { readOnlyHint: false },
+  },
+  {
+    name: 'webScrapeAsyncStatus',
+    description:
+      'Get the progress and results of a webScrapeAsync job: status, page counts, credits and one page of results. Each finished URL has a contentUrl, a temporary link to its content. Set includeContent to get the content in the response instead. Free. If the job is still queued or running, wait a few seconds before checking again',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: JOB_ID,
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          default: 0,
+          description: 'Number of results to skip, to page through the job',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          description: `Number of results to return. Defaults to 50, or ${MAX_INLINE_RESULTS} (the maximum) with includeContent`,
+        },
+        includeContent: {
+          type: 'boolean',
+          default: false,
+          description:
+            'Return the scraped content of each finished URL. Responses can be long, so use a small limit',
+        },
+      },
+      required: ['id'],
+    },
+  },
+  {
+    name: 'webScrapeAsyncCancel',
+    description:
+      'Cancel a webScrapeAsync job that has not finished. Pages that are already scraped stay available and are charged',
+    inputSchema: {
+      type: 'object',
+      properties: { id: JOB_ID },
+      required: ['id'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+  },
+];
+
+const ALL_TOOLS: ToolDef[] = [...(TOOLS as ToolDef[]), ...ASYNC_SCRAPE_TOOLS];
+
+/** Job ids go into the request path, so reject anything that could change it. */
+function asyncJobPath(id: unknown): string {
+  if (typeof id !== 'string' || !/^[\w-]+$/.test(id)) {
+    throw new Error('id must be a job id returned by webScrapeAsync');
+  }
+  return `/webscraping/async/${id}`;
+}
+
+/** The API defaults to html-llm. Send the Markdown default the tool schema promises. */
+function withMarkdownDefault(args: Record<string, unknown>): Record<string, unknown> {
+  const usesExtraction = args.extractionMode !== undefined && args.extractionMode !== 'default';
+  return args.format || args.extractionSchema || usesExtraction
+    ? args
+    : { ...args, format: ['markdown'] };
+}
+
+async function getAsyncScrapeStatus(
+  httpClient: AxiosInstance,
+  args: Record<string, unknown>
+): Promise<unknown> {
+  const path = asyncJobPath(args.id);
+  const includeContent = args.includeContent === true;
+  const limit = includeContent
+    ? Math.min(Number(args.limit ?? MAX_INLINE_RESULTS), MAX_INLINE_RESULTS)
+    : args.limit;
+  const { data: job } = await httpClient.get(path, { params: { offset: args.offset, limit } });
+  if (!includeContent || !Array.isArray(job.results)) return job;
+
+  const results = await Promise.all(
+    job.results.map(async (result: Record<string, unknown>) => {
+      if (typeof result.contentUrl !== 'string') return result;
+      try {
+        // Signed storage link: use plain axios so the API key is not sent to it.
+        const { data: page } = await axios.get(result.contentUrl, { timeout: 30_000 });
+        const { contentUrl: _link, ...rest } = result;
+        return { ...rest, data: page.data, aiResult: page.aiResult };
+      } catch {
+        return { ...result, contentError: 'Could not load the content. Use contentUrl instead' };
+      }
+    })
+  );
+  return { ...job, results };
+}
+
 const ROUTES: Record<string, string> = {
   webScrape: '/webscraping',
+  webScrapeAsync: '/webscraping/async',
   metaScrape: '/metascraping',
   screenshot: '/screenshot',
   search: '/search',
@@ -695,17 +835,18 @@ function createMcpServer(apiKey: string, baseUrl: string = DEFAULT_BASE_URL): Se
   });
 
   const server = new Server(
-    { name: '@geekflare/mcp', version: '0.5.2' },
+    { name: '@geekflare/mcp', version: '0.6.0' },
     { capabilities: { tools: {} } }
   );
 
-  const ANNOTATED_TOOLS = TOOLS.map((tool) => ({
+  const ANNOTATED_TOOLS = ALL_TOOLS.map((tool) => ({
     ...tool,
     annotations: {
       title: TITLES[tool.name] ?? tool.name,
       readOnlyHint: true,
       destructiveHint: false,
       openWorldHint: true,
+      ...tool.annotations,
     },
   }));
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: ANNOTATED_TOOLS }));
@@ -714,13 +855,22 @@ function createMcpServer(apiKey: string, baseUrl: string = DEFAULT_BASE_URL): Se
     const { name, arguments: args } = request.params;
     const route = ROUTES[name];
 
-    if (!route) {
+    if (!route && name !== 'webScrapeAsyncStatus' && name !== 'webScrapeAsyncCancel') {
       return { content: [{ type: 'text', text: `Unknown tool: ${name}` }], isError: true };
     }
 
     try {
-      const res = await httpClient.post(route, args ?? {});
-      return { content: [{ type: 'text', text: JSON.stringify(res.data, null, 2) }] };
+      let data: unknown;
+      if (name === 'webScrapeAsyncStatus') {
+        data = await getAsyncScrapeStatus(httpClient, args ?? {});
+      } else if (name === 'webScrapeAsyncCancel') {
+        data = (await httpClient.post(`${asyncJobPath(args?.id)}/cancel`)).data;
+      } else if (name === 'webScrapeAsync') {
+        data = (await httpClient.post(route, withMarkdownDefault(args ?? {}))).data;
+      } else {
+        data = (await httpClient.post(route, args ?? {})).data;
+      }
+      return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
     } catch (err: unknown) {
       if (axios.isAxiosError(err)) {
         console.error(
@@ -990,7 +1140,7 @@ async function handleHttpRequest(
       JSON.stringify({
         status: 'ok',
         service: '@geekflare/mcp',
-        version: '0.5.2',
+        version: '0.6.0',
         uptime: process.uptime(),
         sessions: sessions.size,
       })

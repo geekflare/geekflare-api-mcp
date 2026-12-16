@@ -19,7 +19,7 @@
 
 - **Hosted and free to connect.** The server runs at `https://mcp.geekflare.com/mcp`, so nothing needs to be installed.
 - **No API key needed in Claude and Cursor.** You sign in with your Geekflare account in the browser instead.
-- **16 tools in one connection.** Your client discovers them automatically and picks the right tool for each request.
+- **19 tools in one connection.** Your client discovers them automatically and picks the right tool for each request.
 - **Free plan:** 500 credits a month, no credit card required. Tool calls use Geekflare API credits.
 
 ## Quick start
@@ -193,6 +193,9 @@ This also works in JetBrains AI Assistant, Continue, GitHub Copilot CLI and any 
 | Tool | What it does |
 |---|---|
 | `webScrape` | Scrapes a page into Markdown, HTML, JSON or LLM-ready text, with JavaScript rendering, CAPTCHA handling and proxies |
+| `webScrapeAsync` | Scrapes a list of up to 10,000 URLs as one background job |
+| `webScrapeAsyncStatus` | Gets the progress and results of a `webScrapeAsync` job |
+| `webScrapeAsyncCancel` | Cancels a `webScrapeAsync` job that has not finished |
 | `search` | Searches the web, news or images, with optional AI-grounded answers or full Google SERP results |
 | `crawl` | Crawls a whole website from one URL and returns every page as Markdown or HTML |
 | `map` | Lists every URL on a website with its status code and depth, without fetching content |
@@ -211,6 +214,7 @@ This also works in JetBrains AI Assistant, Continue, GitHub Copilot CLI and any 
 
 ### When to use which tool
 - **Read a known URL:** `webScrape`. Markdown output is the best fit for an LLM's context window.
+- **Read a long list of URLs:** `webScrapeAsync`, then `webScrapeAsyncStatus` to collect the pages.
 - **Read a whole site or section:** `crawl`. Run `map` first to see which URLs it would visit and what it would cost.
 - **Start from a question, not a URL:** `search`. Ask for full page content or a grounded answer when snippets aren't enough.
 - **See what a page looks like:** `screenshot`. Use mobile emulation or a country for localised pages.
@@ -241,7 +245,7 @@ npx skills add geekflare/geekflare-skills
 ## FAQ
 
 **What is the Geekflare MCP server?**
-It's the official Model Context Protocol server for the Geekflare API. It exposes 16 Geekflare tools to AI assistants, including web scraping, website crawling, web search, screenshots, PDF conversion, brand data, Lighthouse audits and DNS/TLS/network checks, so the assistant can use the live web while it works.
+It's the official Model Context Protocol server for the Geekflare API. It exposes 19 Geekflare tools to AI assistants, including web scraping, website crawling, web search, screenshots, PDF conversion, brand data, Lighthouse audits and DNS/TLS/network checks, so the assistant can use the live web while it works.
 
 **Is the Geekflare MCP server free?**
 Yes. Connecting to the server is free. Tool calls use Geekflare API credits, and the free plan includes 500 credits a month with no credit card. Paid plans start at $19 a month. See [pricing](https://geekflare.com/pricing/).
@@ -286,7 +290,7 @@ Scrape full page content from any URL. Returns HTML, Markdown, JSON, or LLM-opti
 | `url` \* | string | — | Target URL |
 | `device` | `desktop` \| `mobile` | `desktop` | Device to emulate |
 | `format` | array | `["markdown"]` | Output formats (up to 3): `html`, `markdown`, `json`, `markdown-llm`, `html-llm`, `text`, `text-llm` |
-| `proxyMode` | boolean \| `"auto"` | `false` | `false` never uses a proxy, `auto` retries through one if the site blocks the request, `true` always uses one |
+| `proxyMode` | boolean \| `"auto"` | `"auto"` | `auto` retries through a proxy if the site blocks the request, `true` always uses one, `false` never uses one. Adds 4 credits when a proxy is used |
 | `proxyCountry` | string | — | Route through a country ISO code (e.g. `"us"`), used when a proxy is active |
 | `renderJS` | boolean | auto | Execute JavaScript before extracting. If omitted, resolved automatically based on whether the page needs it |
 | `fileOutput` | boolean | `false` | Return a download URL instead of inline content |
@@ -296,7 +300,42 @@ Scrape full page content from any URL. Returns HTML, Markdown, JSON, or LLM-opti
 | `extractionMode` | `default` \| `cssSchema` \| `xpathSchema` \| `template` | `default` | Only used when `format` includes `json` |
 | `template` | `product` \| `contact` | — | Ready-made extraction template when `extractionMode` is `template` |
 | `extractionSchema` | object | — | Custom field-extraction schema for `cssSchema`/`xpathSchema` modes |
-| `aiPrompt` | object | — | AI-powered extraction/analysis of the scraped page. Supports prompt, schema, listing, summary, sentiment, and keywords modes. Adds +6 credits |
+| `aiPrompt` | object | — | AI-powered extraction/analysis of the scraped page. Supports prompt, schema, listing, summary, sentiment, and keywords modes. Costs 8 credits in total, including the scrape |
+
+---
+
+### `webScrapeAsync`
+
+Scrape a list of up to 10,000 URLs as one background job. Returns a job `id` right away. Each page costs the same as `webScrape`; failed and duplicate URLs are free.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `urls` \* | array | — | URLs to scrape. Duplicates are removed, and invalid URLs are skipped and listed |
+
+It also takes every `webScrape` option except `url` and `fileOutput`. The options apply to every URL.
+
+---
+
+### `webScrapeAsyncStatus`
+
+Get the status, page counts, credits and results of a `webScrapeAsync` job. Free.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `id` \* | string | — | The job id |
+| `offset` | integer | `0` | Number of results to skip |
+| `limit` | integer | `50` | Number of results to return. The default and maximum are 20 with `includeContent` |
+| `includeContent` | boolean | `false` | Return the scraped content instead of a temporary `contentUrl` link |
+
+---
+
+### `webScrapeAsyncCancel`
+
+Cancel a job that has not finished. Pages that are already scraped stay available and are charged.
+
+| Parameter | Type | Default | Description |
+|---|---|---|---|
+| `id` \* | string | — | The job id |
 
 ---
 
