@@ -20,6 +20,8 @@ import {
 // import process from 'process';
 
 const DEFAULT_BASE_URL = 'https://api.geekflare.com';
+/** Keep in step with package.json. */
+const VERSION = '0.7.0';
 const OPENAI_APPS_CHALLENGE = process.env.OPENAI_APPS_CHALLENGE;
 
 // ─── Global uncaught error handlers ──────────────────────────────────────────
@@ -841,7 +843,7 @@ function createMcpServer(apiKey: string, baseUrl: string = DEFAULT_BASE_URL): Se
   });
 
   const server = new Server(
-    { name: '@geekflare/mcp', version: '0.7.0' },
+    { name: '@geekflare/mcp', version: VERSION },
     { capabilities: { tools: {} } }
   );
 
@@ -1146,7 +1148,7 @@ async function handleHttpRequest(
       JSON.stringify({
         status: 'ok',
         service: '@geekflare/mcp',
-        version: '0.6.1',
+        version: VERSION,
         uptime: process.uptime(),
         sessions: sessions.size,
       })
