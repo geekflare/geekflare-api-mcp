@@ -212,7 +212,7 @@ This also works in JetBrains AI Assistant, Continue, GitHub Copilot CLI and any 
 | `tlsScan` | Inspects TLS/SSL configuration and certificate details |
 | `openPorts` | Scans open ports on a host |
 
-> **Note:** To meet the listing requirements of AI clients such as Claude and ChatGPT, the MCP server does not offer the Geekflare API's `proxyMode`, `skipCaptcha` and `stealth` options. `proxyCountry` is still available for fetching a page as a visitor in that country sees it. To use the other options, call the [Geekflare API](https://docs.geekflare.com/api/intro) directly; the [quickstart guides](https://docs.geekflare.com/quickstart) have code for Node.js, Python, Go, PHP and more.
+> **Note:** To meet the requirements of AI clients such as Claude and ChatGPT, the MCP server does not offer the Geekflare API's `proxyMode`, `skipCaptcha` and `stealth` options. `proxyCountry` is still available for fetching a page as a visitor in that country sees it. To use the other options, call the [Geekflare API](https://docs.geekflare.com/intro) directly or through the native SDKs for [Node.js / TypeScript](https://www.npmjs.com/package/@geekflare/api-node) and [Python](https://pypi.org/project/geekflare-api/).
 
 ### When to use which tool
 - **Read a known URL:** `webScrape`. Markdown output is the best fit for an LLM's context window.
