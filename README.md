@@ -212,6 +212,8 @@ This also works in JetBrains AI Assistant, Continue, GitHub Copilot CLI and any 
 | `tlsScan` | Inspects TLS/SSL configuration and certificate details |
 | `openPorts` | Scans open ports on a host |
 
+> **Note:** To meet the listing requirements of AI clients such as Claude and ChatGPT, the MCP server does not offer the Geekflare API's `proxyMode`, `skipCaptcha` and `stealth` options. `proxyCountry` is still available for fetching a page as a visitor in that country sees it. To use the other options, call the [Geekflare API](https://docs.geekflare.com/api/intro) directly; the [quickstart guides](https://docs.geekflare.com/quickstart) have code for Node.js, Python, Go, PHP and more.
+
 ### When to use which tool
 - **Read a known URL:** `webScrape`. Markdown output is the best fit for an LLM's context window.
 - **Read a long list of URLs:** `webScrapeAsync`, then `webScrapeAsyncStatus` to collect the pages.
@@ -672,8 +674,6 @@ These apply when you run the server locally with npx or Docker.
 | `API_BASE_URL` | No | Overrides the API base URL (default: `https://api.geekflare.com`) |
 
 ## Development
-
-**No anti-bot features in the MCP server.** Do not add `proxyMode`, automatic proxy retries for blocked sites, CAPTCHA solving, stealth browsing or proxy rotation to any MCP tool, and do not describe the tools that way. The Claude plugin directory refuses listings that offer them, and the policy applies to the whole server, since every client uses the same one. `proxyCountry` stays, for regional content only. The REST API keeps these options; the MCP server always sends `proxyMode: false` (unless a country is set) and `skipCaptcha: false`, and drops `stealth`. See [AGENTS.md](AGENTS.md).
 
 ```bash
 npm install
