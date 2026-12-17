@@ -96,16 +96,10 @@ const TOOLS = [
           default: ['markdown'],
           description: 'Output format(s). Up to 3.',
         },
-        proxyMode: {
-          oneOf: [{ type: 'boolean' }, { type: 'string', enum: ['auto'] }],
-          default: 'auto',
-          description:
-            'auto (default): fetch directly, then retry through a premium proxy if the site blocks the request. true: always use a proxy. false: never use one. Adds 4 credits when a proxy is used',
-        },
         proxyCountry: {
           type: 'string',
           description:
-            'Country code (ISO alpha-2) to route the request through a proxy in. Can be used on its own without proxyMode',
+            'Country code (ISO alpha-2), e.g. "de". Fetches the page as a visitor in that country sees it (local prices, language, regional content). Adds 4 credits',
         },
         renderJS: {
           type: 'boolean',
@@ -363,7 +357,7 @@ const TOOLS = [
   {
     name: 'crawl',
     description:
-      'Crawl a website from a start URL and return every page as Markdown or HTML. Follows links and sitemaps, fetches each page once, and handles JavaScript rendering, retries and proxies. Returns up to 500 pages in one response; if it runs out of time, returns the pages finished so far marked as partial. Each page costs credits (0.25 without a browser, 1 with JavaScript rendering, +4 with a proxy), so set maxPages and allowPatterns to keep the crawl small. Use map first to see what a crawl would visit and cost',
+      'Crawl a website from a start URL and return every page as Markdown or HTML. Follows links and sitemaps, fetches each page once, and handles JavaScript rendering and retries. Returns up to 500 pages in one response; if it runs out of time, returns the pages finished so far marked as partial. Each page costs credits (0.25 without a browser, 1 with JavaScript rendering, +4 with proxyCountry), so set maxPages and allowPatterns to keep the crawl small. Use map first to see what a crawl would visit and cost',
     inputSchema: {
       type: 'object',
       properties: {
@@ -410,15 +404,10 @@ const TOOLS = [
           default: true,
           description: 'Render pages in headless Chrome. Set false for static sites (cheaper)',
         },
-        proxyMode: {
-          oneOf: [{ type: 'boolean' }, { type: 'string', enum: ['auto', 'true', 'false'] }],
-          description:
-            'auto: use a premium proxy only for pages that block the crawler. true: always use one. Adds 4 credits per proxied page',
-        },
         proxyCountry: {
           type: 'string',
           description:
-            'Country code (ISO alpha-2) to crawl through a premium proxy in, e.g. "de". Adds 4 credits per page',
+            'Country code (ISO alpha-2), e.g. "de". Crawls the site as a visitor in that country sees it (local prices, language, regional content). Adds 4 credits per page',
         },
       },
       required: ['url'],
@@ -699,7 +688,7 @@ const ASYNC_SCRAPE_TOOLS: ToolDef[] = [
   {
     name: 'webScrapeAsync',
     description:
-      'Scrape a list of up to 10,000 URLs as one background job. Returns a job id right away, then use webScrapeAsyncStatus to follow the job and read the pages. The scrape options apply to every URL. Each page costs the same as webScrape (0.25 credits without a browser, 1 with JavaScript rendering, +4 with a proxy, 8 with aiPrompt); failed and duplicate URLs are free. Use webScrape for a single page and crawl when you do not have the list of URLs',
+      'Scrape a list of up to 10,000 URLs as one background job. Returns a job id right away, then use webScrapeAsyncStatus to follow the job and read the pages. The scrape options apply to every URL. Each page costs the same as webScrape (0.25 credits without a browser, 1 with JavaScript rendering, +4 with proxyCountry, 8 with aiPrompt); failed and duplicate URLs are free. Use webScrape for a single page and crawl when you do not have the list of URLs',
     inputSchema: {
       type: 'object',
       properties: {
@@ -766,6 +755,23 @@ function asyncJobPath(id: unknown): string {
     throw new Error('id must be a job id returned by webScrapeAsync');
   }
   return `/webscraping/async/${id}`;
+}
+
+/**
+ * No anti-bot features in the MCP server (see AGENTS.md). The API defaults
+ * proxyMode to "auto" (retry through a proxy when a site blocks the request) and
+ * skipCaptcha to true for screenshots and PDFs. The Claude directory refuses
+ * those as anti-bot evasion, so turn them off for every call. A proxy is used
+ * only when the caller picks a country for regional content.
+ */
+const PROXY_TOOLS = new Set(['webScrape', 'webScrapeAsync', 'crawl']);
+const CAPTCHA_TOOLS = new Set(['screenshot', 'url2Pdf']);
+
+function withoutAntiBot(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  const { proxyMode: _proxyMode, stealth: _stealth, skipCaptcha: _skipCaptcha, ...rest } = args;
+  if (CAPTCHA_TOOLS.has(name)) return { ...rest, skipCaptcha: false };
+  if (PROXY_TOOLS.has(name) && !rest.proxyCountry) return { ...rest, proxyMode: false };
+  return rest;
 }
 
 /** The API defaults to html-llm. Send the Markdown default the tool schema promises. */
@@ -835,7 +841,7 @@ function createMcpServer(apiKey: string, baseUrl: string = DEFAULT_BASE_URL): Se
   });
 
   const server = new Server(
-    { name: '@geekflare/mcp', version: '0.6.1' },
+    { name: '@geekflare/mcp', version: '0.7.0' },
     { capabilities: { tools: {} } }
   );
 
@@ -865,10 +871,10 @@ function createMcpServer(apiKey: string, baseUrl: string = DEFAULT_BASE_URL): Se
         data = await getAsyncScrapeStatus(httpClient, args ?? {});
       } else if (name === 'webScrapeAsyncCancel') {
         data = (await httpClient.post(`${asyncJobPath(args?.id)}/cancel`)).data;
-      } else if (name === 'webScrape' || name === 'webScrapeAsync') {
-        data = (await httpClient.post(route, withMarkdownDefault(args ?? {}))).data;
       } else {
-        data = (await httpClient.post(route, args ?? {})).data;
+        let body = withoutAntiBot(name, args ?? {});
+        if (name === 'webScrape' || name === 'webScrapeAsync') body = withMarkdownDefault(body);
+        data = (await httpClient.post(route, body)).data;
       }
       return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
     } catch (err: unknown) {
