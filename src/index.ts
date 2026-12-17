@@ -21,7 +21,7 @@ import {
 
 const DEFAULT_BASE_URL = 'https://api.geekflare.com';
 /** Keep in step with package.json. */
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 const OPENAI_APPS_CHALLENGE = process.env.OPENAI_APPS_CHALLENGE;
 
 // ─── Global uncaught error handlers ──────────────────────────────────────────
@@ -772,7 +772,10 @@ const CAPTCHA_TOOLS = new Set(['screenshot', 'url2Pdf']);
 function withoutAntiBot(name: string, args: Record<string, unknown>): Record<string, unknown> {
   const { proxyMode: _proxyMode, stealth: _stealth, skipCaptcha: _skipCaptcha, ...rest } = args;
   if (CAPTCHA_TOOLS.has(name)) return { ...rest, skipCaptcha: false };
-  if (PROXY_TOOLS.has(name) && !rest.proxyCountry) return { ...rest, proxyMode: false };
+  // Send the string: /crawl/sync rejects a boolean false with a 400 ("proxyMode
+  // must be one of the following values: auto, true, false"), while the scrape
+  // endpoints accept either form.
+  if (PROXY_TOOLS.has(name) && !rest.proxyCountry) return { ...rest, proxyMode: 'false' };
   return rest;
 }
 

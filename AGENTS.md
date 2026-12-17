@@ -7,7 +7,7 @@ The MCP server does not offer the Geekflare API's `proxyMode`, `skipCaptcha` and
 - Every client uses this same server, so this applies to all of them.
 - `proxyCountry` stays, described only as fetching a page as a visitor in that country sees it (local prices, language, regional content).
 - The REST API and the native SDKs keep these options. The README points users there.
-- `withoutAntiBot()` in `src/index.ts` sends `proxyMode: false` (unless a country is set) and `skipCaptcha: false` on every call, because the API's defaults would otherwise turn them on. Keep it in place.
+- `withoutAntiBot()` in `src/index.ts` sends `proxyMode: "false"` as a string (unless a country is set; `/crawl/sync` rejects a boolean) and `skipCaptcha: false` on every call, because the API's defaults would otherwise turn them on. Keep it in place.
 
 ## AI-generated output
 
