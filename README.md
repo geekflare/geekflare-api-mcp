@@ -192,7 +192,7 @@ This also works in JetBrains AI Assistant, Continue, GitHub Copilot CLI and any 
 
 | Tool | What it does |
 |---|---|
-| `webScrape` | Scrapes a page into Markdown, HTML, JSON or LLM-ready text, with JavaScript rendering, CAPTCHA handling and proxies |
+| `webScrape` | Scrapes a page into Markdown, HTML, JSON or LLM-ready text, with JavaScript rendering and optional country-specific fetching |
 | `webScrapeAsync` | Scrapes a list of up to 10,000 URLs as one background job |
 | `webScrapeAsyncStatus` | Gets the progress and results of a `webScrapeAsync` job |
 | `webScrapeAsyncCancel` | Cancels a `webScrapeAsync` job that has not finished |
@@ -269,7 +269,7 @@ Both. The recommended way is the hosted remote server over Streamable HTTP, whic
 Any MCP client. This README covers Claude Desktop, Claude.ai, Claude Code, Cursor, VS Code (GitHub Copilot), Codex, Gemini CLI, Antigravity, OpenCode, Warp and Goose. Geekflare's docs add guides for Devin Desktop (Windsurf), Cline, Roo Code, Zed, Kiro, n8n, LM Studio, Amazon Q and BoltAI, and it works in ChatGPT, JetBrains AI Assistant, Continue and any other MCP client.
 
 **Can it scrape JavaScript-heavy pages?**
-Yes. `webScrape` renders JavaScript in a real browser and handles CAPTCHAs, anti-bot protection and proxy rotation, then returns clean Markdown, HTML or JSON.
+Yes. `webScrape` renders JavaScript in a real browser when the page needs it, then returns clean Markdown, HTML or JSON. It is for publicly accessible pages: the MCP server does not retry blocked requests through proxies or try to get past a site's bot protection.
 
 **How is this different from the Geekflare API?**
 The MCP server wraps the same [Geekflare API](https://docs.geekflare.com/api/intro) endpoints as tools that AI assistants call directly, so you don't write integration code. Same account, same credits.
@@ -290,12 +290,10 @@ Scrape full page content from any URL. Returns HTML, Markdown, JSON, or LLM-opti
 | `url` \* | string | — | Target URL |
 | `device` | `desktop` \| `mobile` | `desktop` | Device to emulate |
 | `format` | array | `["markdown"]` | Output formats (up to 3): `html`, `markdown`, `json`, `markdown-llm`, `html-llm`, `text`, `text-llm` |
-| `proxyMode` | boolean \| `"auto"` | `"auto"` | `auto` retries through a proxy if the site blocks the request, `true` always uses one, `false` never uses one. Adds 4 credits when a proxy is used |
-| `proxyCountry` | string | — | Route through a country ISO code (e.g. `"us"`), used when a proxy is active |
+| `proxyCountry` | string | — | Country ISO code (e.g. `"de"`). Fetches the page as a visitor in that country sees it (local prices, language, regional content). Adds 4 credits |
 | `renderJS` | boolean | auto | Execute JavaScript before extracting. If omitted, resolved automatically based on whether the page needs it |
 | `fileOutput` | boolean | `false` | Return a download URL instead of inline content |
 | `blockAds` | boolean | `true` | Block ads during scrape |
-| `stealth` | boolean | `false` | Bypass CAPTCHAs (slower) |
 | `waitTime` | number | `0` | Seconds to wait after page load before capturing content |
 | `extractionMode` | `default` \| `cssSchema` \| `xpathSchema` \| `template` | `default` | Only used when `format` includes `json` |
 | `template` | `product` \| `contact` | — | Ready-made extraction template when `extractionMode` is `template` |
@@ -420,7 +418,6 @@ Capture a screenshot of any website. Supports full-page, element-only, Retina, d
 | `fallbackToFullPage` | boolean | `false` | Fall back to a full-page capture if `selector` isn't found |
 | `blockAds` | boolean | `true` | Block ads |
 | `hideCookie` | boolean | `true` | Remove cookie banners |
-| `skipCaptcha` | boolean | `true` | Bypass anti-bot challenges |
 | `addTimestamp` | boolean | `false` | Add a timestamp |
 | `highlightLinks` | boolean | `false` | Draw borders around links/buttons — useful for AI vision models |
 | `pageHeight` | number | — | Custom page height in pixels |
@@ -460,7 +457,7 @@ Search the web and return clean, structured results. Supports web, news, and ima
 
 ### `crawl`
 
-Crawl a website from a start URL and return every page as Markdown or HTML. Follows links and sitemaps and fetches each page once. Returns up to 500 pages in one response; if the crawl runs out of time, you get the pages finished so far, marked as partial. Each page costs the same as a scrape (0.25 credits without a browser, 1 with JavaScript rendering, +4 with a proxy).
+Crawl a website from a start URL and return every page as Markdown or HTML. Follows links and sitemaps and fetches each page once. Returns up to 500 pages in one response; if the crawl runs out of time, you get the pages finished so far, marked as partial. Each page costs the same as a scrape (0.25 credits without a browser, 1 with JavaScript rendering, +4 with `proxyCountry`).
 
 | Parameter | Type | Default | Description |
 |---|---|---|---|
@@ -472,8 +469,7 @@ Crawl a website from a start URL and return every page as Markdown or HTML. Foll
 | `includeExternal` | boolean | `false` | Follow links to other domains |
 | `format` | `markdown` \| `html` | `markdown` | Output format for each page |
 | `renderJS` | boolean | `true` | Render pages in headless Chrome. Set `false` for static sites |
-| `proxyMode` | `auto` \| `true` \| `false` | — | `auto` uses a premium proxy only for pages that block the crawler, `true` always uses one |
-| `proxyCountry` | string | — | Crawl through a premium proxy in this country, e.g. `"de"` |
+| `proxyCountry` | string | — | Country ISO code (e.g. `"de"`). Crawls the site as a visitor in that country sees it. Adds 4 credits per page |
 
 ---
 
@@ -560,7 +556,6 @@ Convert any URL to a downloadable PDF.
 | `margin.left` | number | `25` | Left margin in mm |
 | `margin.right` | number | `25` | Right margin in mm |
 | `hideCookie` | boolean | `true` | Remove cookie banners |
-| `skipCaptcha` | boolean | `true` | Bypass anti-bot challenges |
 | `addTimestamp` | boolean | `false` | Add a timestamp |
 
 ---
@@ -677,6 +672,8 @@ These apply when you run the server locally with npx or Docker.
 | `API_BASE_URL` | No | Overrides the API base URL (default: `https://api.geekflare.com`) |
 
 ## Development
+
+**No anti-bot features in the MCP server.** Do not add `proxyMode`, automatic proxy retries for blocked sites, CAPTCHA solving, stealth browsing or proxy rotation to any MCP tool, and do not describe the tools that way. The Claude plugin directory refuses listings that offer them, and the policy applies to the whole server, since every client uses the same one. `proxyCountry` stays, for regional content only. The REST API keeps these options; the MCP server always sends `proxyMode: false` (unless a country is set) and `skipCaptcha: false`, and drops `stealth`. See [AGENTS.md](AGENTS.md).
 
 ```bash
 npm install
