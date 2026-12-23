@@ -1013,7 +1013,7 @@ function setCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): bo
   res.setHeader('Access-Control-Expose-Headers', 'mcp-session-id, WWW-Authenticate');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Content-Type, Authorization, mcp-session-id, mcp-protocol-version, last-event-id, x-api-key'
+    'Content-Type, Authorization, mcp-session-id, mcp-protocol-version, last-event-id, x-api-key, mcp-method, mcp-name'
   );
 
   if (req.method === 'OPTIONS') {
