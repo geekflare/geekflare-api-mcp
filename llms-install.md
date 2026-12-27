@@ -4,7 +4,7 @@ These steps are for AI agents such as Cline that install MCP servers for a user.
 
 ## Requirements
 
-- Node.js 18 or later (`npx` must be on the PATH).
+- Node.js 22.12 or later (`npx` must be on the PATH).
 - A Geekflare API key. If the user doesn't have one, ask them to sign up at https://geekflare.com/api and copy the key from the dashboard.
 
 Never invent, guess or hardcode an API key. Ask the user for it.
