@@ -3,7 +3,11 @@ import 'dotenv/config';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema,
+  isInitializeRequest,
+} from '@modelcontextprotocol/sdk/types.js';
 import axios, { type AxiosInstance } from 'axios';
 import http from 'http';
 import { randomUUID } from 'crypto';
@@ -910,6 +914,16 @@ function readBody(req: http.IncomingMessage): Promise<string> {
   });
 }
 
+function sendJsonRpcError(
+  res: http.ServerResponse,
+  status: number,
+  code: number,
+  message: string
+): void {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ jsonrpc: '2.0', error: { code, message }, id: null }));
+}
+
 async function serveMcp(
   req: http.IncomingMessage,
   res: http.ServerResponse,
@@ -964,10 +978,29 @@ async function serveMcp(
       return;
     }
 
+    // Only an initialize request may start a session. A 404 tells a client whose
+    // session has ended (restart or idle cleanup) to initialize again; a 400 lets
+    // clients that try a newer MCP version first fall back to initialize.
+    const messages = Array.isArray(parsed.value) ? parsed.value : [parsed.value];
+    if (!messages.some(isInitializeRequest)) {
+      if (sessionIdHeader) {
+        sendJsonRpcError(res, 404, -32001, 'Session not found');
+      } else {
+        sendJsonRpcError(res, 400, -32000, 'Bad Request: Server not initialized');
+      }
+      return;
+    }
+
     const sessionId = randomUUID();
-    console.log(`[session] created ${sessionId}`);
-    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => sessionId });
     const server = createMcpServer(apiKey, BASE_URL);
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => sessionId,
+      // Runs only once the transport accepts the request, so rejected ones leave nothing behind.
+      onsessioninitialized: () => {
+        sessions.set(sessionId, { transport, server, lastSeen: Date.now(), ownerId });
+        console.log(`[session] created ${sessionId}`);
+      },
+    });
     try {
       await server.connect(transport);
     } catch (err) {
@@ -976,7 +1009,6 @@ async function serveMcp(
       res.end(JSON.stringify({ error: 'Failed to initialise MCP session' }));
       return;
     }
-    sessions.set(sessionId, { transport, server, lastSeen: Date.now(), ownerId });
     transport.onclose = () => {
       sessions.delete(sessionId);
       console.log(`[session] closed ${sessionId}`);
