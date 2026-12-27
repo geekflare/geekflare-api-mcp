@@ -25,7 +25,7 @@ import {
 
 const DEFAULT_BASE_URL = 'https://api.geekflare.com';
 /** Keep in step with package.json. */
-const VERSION = '0.7.1';
+const VERSION = '0.7.2';
 const OPENAI_APPS_CHALLENGE = process.env.OPENAI_APPS_CHALLENGE;
 
 // ─── Global uncaught error handlers ──────────────────────────────────────────
