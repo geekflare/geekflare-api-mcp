@@ -28,7 +28,7 @@
 |---|---|---|---|
 | **Hosted, sign in with Geekflare** (Claude, Cursor) | `https://mcp.geekflare.com/mcp` | Not needed | None |
 | Hosted, with API key (any client with Streamable HTTP) | `https://mcp.geekflare.com/YOUR_API_KEY/mcp` | Yes | None |
-| Local over stdio | `npx -y @geekflare/mcp` | Yes (`API_KEY`) | Node.js 18+ |
+| Local over stdio | `npx -y @geekflare/mcp` | Yes (`API_KEY`) | Node.js 22.12+ |
 | Docker | `geekflarehq/geekflare-api-mcp` | Yes (`API_KEY`) | Docker |
 
 Get an API key from the [Geekflare dashboard](https://dash.geekflare.com/) if your client doesn't support sign-in.
